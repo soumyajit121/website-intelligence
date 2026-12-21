@@ -17,6 +17,7 @@ def inspect_html(html: str, content_type: str):
         "html_bytes": len(html.encode("utf-8", errors="ignore")),
         "text_characters": len(text),
         "main_text_characters": len(main_text),
+        "main_text": main_text,
         "heading_count": len(soup.find_all(["h1", "h2", "h3"])),
         "headings": headings,
         "link_count": len(links),
