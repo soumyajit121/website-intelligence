@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 from datetime import datetime, timezone
 import streamlit as st
@@ -9,11 +11,22 @@ from analyzer.sitemap_detector import inspect_sitemaps
 from analyzer.pagination_detector import inspect_pagination
 from analyzer.assessment import make_assessment
 
+
+def rows_to_csv(rows):
+    if not rows:
+        return ""
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=list(rows[0].keys()))
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
 st.set_page_config(page_title="Website Intelligence", page_icon="🔎", layout="wide")
 
 st.title("🔎 Website Intelligence")
 st.caption("Website scrapeability analyzer · Version 1")
-st.info("Use only on websites you are authorized to inspect. This version inspects one page and previews its readable text; it does not yet crawl multiple pages or extract structured product/catalog records.")
+st.info("Use only on websites you are authorized to inspect. This version inspects one page and previews its readable content; it does not yet crawl multiple pages or extract structured product/catalog records.")
 
 with st.sidebar:
     st.header("Inspection settings")
@@ -31,7 +44,7 @@ if analyze:
         st.stop()
     try:
         normalized = normalize_url(url_input)
-        with st.spinner("Inspecting website, robots.txt, sitemap and extracting readable page text..."):
+        with st.spinner("Inspecting website, robots.txt, sitemap and extracting page content..."):
             response, redirects = safe_get(normalized, timeout=timeout)
             content_type = response.headers.get("Content-Type", "")
             if "html" not in content_type.lower() and not response.text.lstrip().startswith(("<!doctype html", "<html")):
@@ -67,7 +80,14 @@ if analyze:
 report = st.session_state.get("inspection_report")
 if report:
     assessment = report["assessment"]
-    page_text = report["html"].get("main_text", "")
+    html_report = report["html"]
+    page_text = html_report.get("main_text", "")
+    content_rows = html_report.get("content_items", [])
+
+    # Fallback: retain useful text even when the page has no paragraph or heading elements.
+    if not content_rows and page_text.strip():
+        content_rows = [{"No.": 1, "Element": "page text", "Extracted content": page_text}]
+
     st.divider()
     st.subheader("Inspection result")
     st.markdown(f"### {assessment['status']}")
@@ -75,32 +95,49 @@ if report:
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("HTTP status", report["http_status"])
-    c2.metric("Extracted text characters", f"{len(page_text):,}")
-    c3.metric("Links detected", report["html"]["link_count"])
+    c2.metric("Extracted content rows", f"{len(content_rows):,}")
+    c3.metric("Links detected", html_report["link_count"])
     c4.metric("Pagination detected", "Yes" if report["pagination"]["detected"] else "No")
 
-    st.subheader("📄 Extracted page content")
-    st.write("**Page title:**", report["html"]["title"] or "Not found")
+    st.subheader("📊 Extracted content preview")
+    st.write("**Page title:**", html_report["title"] or "Not found")
     st.write("**Source URL:**", report["final_url"])
-    if page_text.strip():
-        st.text_area("Readable text extracted from this page", value=page_text, height=360, disabled=True)
+
+    if content_rows:
+        st.dataframe(content_rows, use_container_width=True, hide_index=True)
         st.download_button(
-            "Download extracted text (.txt)",
-            data=page_text,
-            file_name="extracted_page_text.txt",
-            mime="text/plain",
+            "Download extracted content (CSV)",
+            data=rows_to_csv(content_rows),
+            file_name="extracted_page_content.csv",
+            mime="text/csv",
+            type="primary",
         )
     else:
-        st.warning("No readable page text was found in the server-returned HTML.")
+        st.warning("No readable page content was found in the server-returned HTML.")
+
+    extracted_tables = html_report.get("extracted_tables", [])
+    if extracted_tables:
+        st.subheader("Website data tables")
+        for table_info in extracted_tables:
+            with st.expander(table_info["caption"], expanded=True):
+                table_rows = table_info["rows"]
+                st.dataframe(table_rows, use_container_width=True, hide_index=True)
+                st.download_button(
+                    f"Download {table_info['caption']} (CSV)",
+                    data=rows_to_csv(table_rows),
+                    file_name=f"website_table_{table_info['table_number']}.csv",
+                    mime="text/csv",
+                    key=f"download_table_{table_info['table_number']}",
+                )
 
     tabs = st.tabs(["Overview", "JavaScript", "Robots & Sitemap", "Pagination"])
     with tabs[0]:
-        st.write("**Meta description:**", report["html"]["meta_description"] or "Not found")
-        st.write("**Content type:**", report["html"]["content_type"])
+        st.write("**Meta description:**", html_report["meta_description"] or "Not found")
+        st.write("**Content type:**", html_report["content_type"])
         st.write("**Headings found:**")
-        st.write(report["html"]["headings"] or "No headings found")
+        st.write(html_report["headings"] or "No headings found")
         st.write("**Sample links:**")
-        st.write(report["html"]["sample_links"] or "No links found")
+        st.write(html_report["sample_links"] or "No links found")
         st.write("**Redirect history:**")
         st.write(report["redirect_history"] or "No redirects")
     with tabs[1]:
