@@ -12,31 +12,6 @@ from analyzer.assessment import make_assessment
 
 st.set_page_config(page_title="Website Intelligence", page_icon="🔎", layout="wide")
 
-# Require a password so a public demo URL cannot be freely used as a URL-fetching proxy.
-try:
-    app_password = st.secrets.get("APP_PASSWORD", "")
-except Exception:
-    app_password = ""
-
-if not app_password:
-    st.error("App access is not configured. The owner must add APP_PASSWORD in Streamlit Secrets before using this app.")
-    st.code('APP_PASSWORD = "choose-a-long-unique-password"', language="toml")
-    st.stop()
-
-if not st.session_state.get("authenticated", False):
-    st.title("Website Intelligence")
-    st.caption("Private access")
-    with st.form("login_form"):
-        entered_password = st.text_input("App password", type="password")
-        submitted = st.form_submit_button("Unlock application", type="primary")
-    if submitted:
-        if hmac.compare_digest(entered_password, str(app_password)):
-            st.session_state["authenticated"] = True
-            st.rerun()
-        else:
-            st.error("Incorrect password.")
-    st.stop()
-
 st.title("🔎 Website Intelligence")
 st.caption("Website scrapeability analyzer · Version 1")
 st.info("Use only on websites you are authorized to inspect. This tool performs a limited, single-page inspection; it does not crawl or extract a site's records.")
