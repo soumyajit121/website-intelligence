@@ -1,6 +1,6 @@
 # Website Intelligence — Version 1
 
-A Streamlit-based analyzer for inspecting public websites you are authorized to inspect.
+A public Streamlit-based analyzer for inspecting public websites you are authorized to inspect.
 
 ## Features
 - URL validation, public-address checks, and redirect inspection
@@ -11,7 +11,6 @@ A Streamlit-based analyzer for inspecting public websites you are authorized to 
 - Sitemap discovery
 - Pagination clues (next links, numbered pages, load-more labels)
 - Downloadable JSON report
-- Shared-password gate (configure `APP_PASSWORD` in Streamlit Secrets)
 
 ## Local setup
 
@@ -22,12 +21,6 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-Create `.streamlit/secrets.toml` with:
-
-```toml
-APP_PASSWORD = "choose-a-long-unique-password"
 ```
 
 Then run:
