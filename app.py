@@ -1,5 +1,4 @@
 import json
-import hmac
 from datetime import datetime, timezone
 import streamlit as st
 from analyzer.url_validator import normalize_url, safe_get, UnsafeTarget
@@ -14,7 +13,7 @@ st.set_page_config(page_title="Website Intelligence", page_icon="🔎", layout="
 
 st.title("🔎 Website Intelligence")
 st.caption("Website scrapeability analyzer · Version 1")
-st.info("Use only on websites you are authorized to inspect. This tool performs a limited, single-page inspection; it does not crawl or extract a site's records.")
+st.info("Use only on websites you are authorized to inspect. This version inspects one page and previews its readable text; it does not yet crawl multiple pages or extract structured product/catalog records.")
 
 with st.sidebar:
     st.header("Inspection settings")
@@ -32,7 +31,7 @@ if analyze:
         st.stop()
     try:
         normalized = normalize_url(url_input)
-        with st.spinner("Inspecting website, robots.txt, sitemap and page structure..."):
+        with st.spinner("Inspecting website, robots.txt, sitemap and extracting readable page text..."):
             response, redirects = safe_get(normalized, timeout=timeout)
             content_type = response.headers.get("Content-Type", "")
             if "html" not in content_type.lower() and not response.text.lstrip().startswith(("<!doctype html", "<html")):
@@ -68,26 +67,42 @@ if analyze:
 report = st.session_state.get("inspection_report")
 if report:
     assessment = report["assessment"]
+    page_text = report["html"].get("main_text", "")
     st.divider()
     st.subheader("Inspection result")
     st.markdown(f"### {assessment['status']}")
     st.write(" ".join(assessment["reasons"]))
+
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("HTTP status", report["http_status"])
-    c2.metric("HTML text characters", f"{report['html']['text_characters']:,}")
+    c2.metric("Extracted text characters", f"{len(page_text):,}")
     c3.metric("Links detected", report["html"]["link_count"])
     c4.metric("Pagination detected", "Yes" if report["pagination"]["detected"] else "No")
 
-    tabs = st.tabs(["Overview", "JavaScript", "Robots & Sitemap", "Pagination", "Raw report"])
+    st.subheader("📄 Extracted page content")
+    st.write("**Page title:**", report["html"]["title"] or "Not found")
+    st.write("**Source URL:**", report["final_url"])
+    if page_text.strip():
+        st.text_area("Readable text extracted from this page", value=page_text, height=360, disabled=True)
+        st.download_button(
+            "Download extracted text (.txt)",
+            data=page_text,
+            file_name="extracted_page_text.txt",
+            mime="text/plain",
+        )
+    else:
+        st.warning("No readable page text was found in the server-returned HTML.")
+
+    tabs = st.tabs(["Overview", "JavaScript", "Robots & Sitemap", "Pagination"])
     with tabs[0]:
-        st.write("**Final URL:**", report["final_url"])
-        st.write("**Page title:**", report["html"]["title"] or "Not found")
         st.write("**Meta description:**", report["html"]["meta_description"] or "Not found")
         st.write("**Content type:**", report["html"]["content_type"])
-        st.write("**Redirect history:**")
-        st.json(report["redirect_history"])
         st.write("**Headings found:**")
         st.write(report["html"]["headings"] or "No headings found")
+        st.write("**Sample links:**")
+        st.write(report["html"]["sample_links"] or "No links found")
+        st.write("**Redirect history:**")
+        st.write(report["redirect_history"] or "No redirects")
     with tabs[1]:
         st.metric("External scripts", report["javascript"]["external_script_count"])
         st.write("**Framework hints:**", report["javascript"]["framework_hints"] or "None detected")
@@ -97,14 +112,20 @@ if report:
         st.write("**robots.txt:**", report["robots"]["note"])
         st.write("**Can this URL be fetched by this bot?**", report["robots"]["can_fetch"])
         st.write("**Sitemaps found:**")
-        st.json(report["sitemap"]["found"])
+        st.write(report["sitemap"]["found"] or "No sitemap found")
     with tabs[3]:
         st.write("**Pagination detected:**", report["pagination"]["detected"])
         st.write("**Next-page candidates:**")
-        st.json(report["pagination"]["next_candidates"])
+        st.write(report["pagination"]["next_candidates"] or "None found")
         st.write("**Numbered pages:**")
-        st.json(report["pagination"]["numbered_pages"])
+        st.write(report["pagination"]["numbered_pages"] or "None found")
         st.write("**Query parameter clue:**", report["pagination"]["page_query_parameter"])
-    with tabs[4]:
+
+    with st.expander("Advanced: view or download the technical JSON report"):
         st.json(report)
-    st.download_button("Download inspection report (JSON)", json.dumps(report, indent=2), file_name="website_inspection_report.json", mime="application/json")
+        st.download_button(
+            "Download technical report (JSON)",
+            data=json.dumps(report, indent=2),
+            file_name="website_inspection_report.json",
+            mime="application/json",
+        )
