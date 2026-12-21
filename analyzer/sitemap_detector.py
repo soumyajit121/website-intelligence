@@ -8,7 +8,7 @@ def inspect_sitemaps(page_url: str, robots_sitemaps=None):
     candidates += [f"{parsed.scheme}://{parsed.netloc}/sitemap.xml",
                    f"{parsed.scheme}://{parsed.netloc}/sitemap_index.xml"]
     checked, found = [], []
-    for url in dict.fromkeys(candidates)[:8]:
+    for url in list(dict.fromkeys(candidates))[:8]:
         try:
             response, _ = safe_get(url, timeout=10)
             checked.append({"url": url, "status": response.status_code})
